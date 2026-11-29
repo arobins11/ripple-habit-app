@@ -70,8 +70,7 @@ final class Task1UITests: XCTestCase {
         XCTAssertFalse(save.isEnabled, "Save should be disabled with an empty name")
 
         // Only spaces
-        field.tap()
-        field.typeText("   ")
+        focusAndType("   ", into: field)
         XCTAssertFalse(save.isEnabled, "A name made of only spaces should not be saveable")
 
         // Too long (over 60 characters): Save is disabled and a message explains why.
@@ -91,6 +90,32 @@ final class Task1UITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Taps a text field and waits until it really has keyboard focus before typing.
+    /// Tapping and typing in consecutive lines is flaky: when the simulator is busy
+    /// (for example right after another test has launched and terminated the app),
+    /// the tap lands before the field can take focus and typeText then fails with
+    /// "Neither element nor any descendant has keyboard focus". Retrying the tap
+    /// costs nothing when the field is already focused.
+    private func focusAndType(_ text: String, into field: XCUIElement,
+                              attempts: Int = 3, file: StaticString = #filePath,
+                              line: UInt = #line) {
+        let isFocused = NSPredicate(format: "hasKeyboardFocus == true")
+
+        for _ in 0..<attempts {
+            // Tapping a field that already has focus just moves the caret, so
+            // there is no need to check first (and no Swift API that would let us).
+            field.tap()
+            let gotFocus = XCTNSPredicateExpectation(predicate: isFocused, object: field)
+            if XCTWaiter.wait(for: [gotFocus], timeout: 3) == .completed {
+                field.typeText(text)
+                return
+            }
+        }
+
+        XCTFail("Could not give keyboard focus to '\(field.identifier)' after \(attempts) taps",
+                file: file, line: line)
+    }
 
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
@@ -132,8 +157,7 @@ final class Task1UITests: XCTestCase {
 
         let field = app.textFields["habitNameField"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
+        focusAndType(name, into: field)
 
         // Put the test habit in Morning (the top section) so it's near the top
         // of the list. Otherwise it goes in the routine for the current time of day.
